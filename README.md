@@ -463,6 +463,20 @@ Run this from the repository root if the Dockerfile expects both the frontend an
 
 **Lesson:** An image is a packaged template; a container is a running (or stopped) instance created from that image.
 
+### 7.8 Automating Backups with SSH and Rsync
+
+**Problem:** Setting up automated backups between `backup-server` and `app-server` brought three practical challenges:
+- **SSH prompt blocked automated cron:** When connecting to a new server, SSH asks: *"Are you sure you want to continue connecting (yes/no)?"*. A human can type "yes", but an automated cron job has no keyboard or user to answer, so the backup failed.
+- **Permission denied errors:** SSH requires strict file permissions to work (`chmod 700` on the `.ssh` folder and `chmod 600` on keys). Also, commands run as the `vagrant` user were blocked from reading files owned by the `devops` user.
+- **Untested restores:** Just saving a `.tar.gz` archive on disk does not prove that you can actually recover your data when something goes wrong.
+
+**Approach:**
+- Added `-o StrictHostKeyChecking=accept-new` to the backup script so SSH automatically accepts the host key on the first run without getting stuck waiting for a human.
+- Set strict `chmod 700` permissions and `devops:devops` ownership. Kept the private key safe on `backup-server` and only placed the public key on `app-server`.
+- Wrote and tested a `restore-devops.sh` script to prove that data can be unpacked and restored back to `app-server`.
+
+**Lesson:** Automated background jobs cannot use commands that expect human input. Backups need strict permissions under a dedicated user, and a backup is never truly complete until you test restoring it.
+
 ---
 
 ## 8. Security and Backup Considerations

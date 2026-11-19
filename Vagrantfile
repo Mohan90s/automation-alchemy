@@ -142,6 +142,34 @@ EOF
           ufw allow 22/tcp
           ufw allow from 192.168.56.10 to any port 80 proto tcp
           ufw --force enable
+
+          # Docker-level firewall: Protect container port 80 from bypassing UFW
+          cat << 'EOF' > /usr/local/bin/docker-firewall.sh
+#!/bin/bash
+iptables -F DOCKER-USER || true
+iptables -A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+iptables -A DOCKER-USER -s 192.168.56.10 -p tcp --dport 80 -j ACCEPT
+iptables -A DOCKER-USER -p tcp --dport 80 -j DROP
+iptables -A DOCKER-USER -j RETURN
+EOF
+          chmod +x /usr/local/bin/docker-firewall.sh
+
+          cat << 'EOF' > /etc/systemd/system/docker-firewall.service
+[Unit]
+Description=Docker UFW Protection Rules
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/docker-firewall.sh
+RemainAfterExit=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+          systemctl daemon-reload
+          systemctl enable --now docker-firewall
         SHELL
       end
 
@@ -176,6 +204,35 @@ EOF
           ufw allow from 192.168.56.12 to any port 5000 proto tcp
           ufw allow from 192.168.56.14 to any port 22 proto tcp
           ufw --force enable
+
+          # Docker-level firewall: Protect container port 5000 from bypassing UFW
+          cat << 'EOF' > /usr/local/bin/docker-firewall.sh
+#!/bin/bash
+iptables -F DOCKER-USER || true
+iptables -A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+iptables -A DOCKER-USER -s 192.168.56.11 -p tcp --dport 5000 -j ACCEPT
+iptables -A DOCKER-USER -s 192.168.56.12 -p tcp --dport 5000 -j ACCEPT
+iptables -A DOCKER-USER -p tcp --dport 5000 -j DROP
+iptables -A DOCKER-USER -j RETURN
+EOF
+          chmod +x /usr/local/bin/docker-firewall.sh
+
+          cat << 'EOF' > /etc/systemd/system/docker-firewall.service
+[Unit]
+Description=Docker UFW Protection Rules
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/docker-firewall.sh
+RemainAfterExit=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+          systemctl daemon-reload
+          systemctl enable --now docker-firewall
         SHELL
       end
 
