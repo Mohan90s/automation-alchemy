@@ -114,6 +114,25 @@ The Go API currently reports system information visible to the backend environme
 
 ### Request Flow
 
+```mermaid
+flowchart TD
+    Client["Web Browser / Client"]
+    LB["load-balancer<br/>192.168.56.10<br/>(HAProxy :80)"]
+    WEB1["web-01<br/>192.168.56.11<br/>(Nginx Frontend)"]
+    WEB2["web-02<br/>192.168.56.12<br/>(Nginx Frontend)"]
+    APP["app-server<br/>192.168.56.13<br/>(Go API :5000)"]
+    PROC["Linux /proc"]
+    BKP["backup-server<br/>192.168.56.14<br/>(Rsync / SSH :22)"]
+
+    Client -->|HTTP :80| LB
+    LB -->|Round-Robin| WEB1
+    LB -->|Round-Robin| WEB2
+    WEB1 -->|/api/metrics| APP
+    WEB2 -->|/api/metrics| APP
+    APP -->|Reads system metrics| PROC
+    BKP -.->|Weekly SSH Pull Backup| APP
+```
+
 1. A browser sends an HTTP request to the HAProxy entry point.
 2. HAProxy distributes requests between the available web servers.
 3. Nginx serves the frontend.
