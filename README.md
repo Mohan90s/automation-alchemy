@@ -9,9 +9,11 @@ The project demonstrates practical infrastructure concepts, including provisioni
 
 ## 1. Project Objectives
 
-The main objective of Infrastructure Insight is to design, build, and operate a multi-node Linux infrastructure environment while developing practical DevOps and system administration skills.
+The primary objectives of **Infrastructure Insight** are:
+- **Build a Linux system monitoring dashboard:** Develop a full-stack diagnostic application that collects and displays real-time Linux system metrics (CPU load averages, memory utilization, uptime, hostname, and client IP).
+- **Build and manage multi-node infrastructure:** Learn how to design, automate, and operate a complete multi-tier infrastructure across multiple virtual machines using modern DevOps tools and practices.
 
-The specific objectives are:
+The specific supporting objectives are:
 
 - **Infrastructure provisioning:** Build and manage five Ubuntu virtual machines using Vagrant and VirtualBox.
 - **Load balancing:** Configure HAProxy to distribute incoming HTTP traffic between two web servers.
@@ -30,20 +32,22 @@ This section defines what is included in the current implementation and what is 
 
 ### 2.1 Current Project Scope
 
-The current implementation includes:
+The project consists of a complete multi-tier infrastructure across five dedicated Linux servers, each with its own distinct responsibility:
+- **1 Load Balancer (`load-balancer`):** Uses HAProxy to distribute incoming HTTP traffic between the web nodes and monitor backend health.
+- **2 Web Servers (`web-01` and `web-02`):** Run Dockerized Nginx instances to host the frontend user interface and reverse-proxy API requests.
+- **1 Application Server (`app-server`):** Runs the Dockerized Go backend application that collects system telemetry from `/proc` and serves it as JSON.
+- **1 Dedicated Backup Server (`backup-server`):** An isolated host configured for automated scheduled backups and disaster recovery restoration using `rsync` over SSH.
+- **Linux Firewall & Security:** Enforced across all nodes using UFW default-deny policies, Docker `DOCKER-USER` iptables protection, and restricted SSH access.
 
-| Component | Implementation |
-|---|---|
-| Infrastructure | Five Ubuntu virtual machines |
-| Virtualization | VirtualBox and Vagrant |
-| Network | Private network (`192.168.56.0/24`) |
-| Load balancing | HAProxy with round-robin distribution |
-| Web tier | Two Dockerized Nginx web servers |
-| Application tier | Dockerized Go telemetry API |
-| Metrics | Selected Linux system information from `/proc` |
-| Firewall | UFW network restrictions |
-| Backup | SSH-key authentication and `rsync` backup workflow |
-| Testing | API, service, infrastructure and recovery verification |
+| Component | Implementation | Detail |
+|---|---|---|
+| Infrastructure | Five Ubuntu 22.04 LTS VMs | Orchestrated via Vagrant & VirtualBox |
+| Network | Private subnet (`192.168.56.0/24`) | Static IP assignments (.10 to .14) |
+| Load Balancing | HAProxy on `load-balancer` | Round-robin distribution & health checks |
+| Web Tier | Nginx containers on `web-01` & `web-02` | Serves frontend SPA & proxies `/api/metrics` |
+| Application Tier | Go container on `app-server` | Collects Linux kernel stats on port 5000 |
+| Backup & Recovery | `backup-server` | Automated weekly rsync snapshots & restore script |
+| Network Security | UFW & `DOCKER-USER` iptables | Default-deny policy with strict port whitelisting |
 
 ### 2.2 Out of Scope / Future Enhancements
 

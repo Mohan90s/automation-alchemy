@@ -212,30 +212,35 @@ The exact directory structure may change as the project develops. Check the repo
 
 # 7. Understand the Vagrantfile
 
-The Vagrantfile describes how the virtual machines are created.
+The `Vagrantfile` acts as our Infrastructure as Code (IaC) blueprint. It defines how each of the five virtual machines is initialized, networked, and provisioned with its required packages and software.
 
-It defines information such as:
+## 7.1 Server Roles and Hardware Allocation
 
-- VM names
-- Base operating system image
-- Private IP addresses
-- Memory allocation
-- CPU allocation
-- Provisioning commands
-- Network configuration
+The project provisions five dedicated Ubuntu 22.04 LTS (`ubuntu/jammy64`) VMs on the private subnet `192.168.56.0/24`:
 
-The project uses five virtual machines.
+| VM Name | Private IP | RAM | vCPU | Main Software | Specific Responsibility |
+|---|---|---:|---:|---|---|
+| `load-balancer` | `192.168.56.10` | 512 MB | 1 | HAProxy, UFW | Public HTTP entry point; round-robin balancing to web nodes; stats on 8404 |
+| `web-01` | `192.168.56.11` | 512 MB | 1 | Docker, Nginx, UFW | Hosts frontend container; serves static assets; reverse-proxies `/api/metrics` |
+| `web-02` | `192.168.56.12` | 512 MB | 1 | Docker, Nginx, UFW | Identical second web node; ensures high availability through load balancing |
+| `app-server` | `192.168.56.13` | 1024 MB | 1 | Docker, Go API, UFW | Runs containerized Go backend; collects `/proc` telemetry; listens on 5000 |
+| `backup-server` | `192.168.56.14` | 512 MB | 1 | Rsync, Cron, SSH, UFW | Dedicated backup node; runs automated weekly backups and restore routines |
+| **Total** | | **3072 MB** | **5** | | |
 
-| VM | RAM | vCPU |
-|---|---:|---:|
-| load-balancer | 512 MB | 1 |
-| web-01 | 512 MB | 1 |
-| web-02 | 512 MB | 1 |
-| app-server | 1024 MB | 1 |
-| backup-server | 512 MB | 1 |
-| **Total** | **3072 MB** | **5** |
+## 7.2 What the Vagrantfile Configures Automatically
 
-These are configured guest allocations. Actual resource consumption can vary.
+During `vagrant up` or `vagrant provision`, the Vagrantfile automates:
+1. **Base User Setup:** Creates a dedicated `devops` user across all VMs and configures strict `chmod 700` `.ssh` permissions.
+2. **Docker Engine Installation:** Installs Docker on `web-01`, `web-02`, and `app-server`, adding `vagrant` and `devops` to the `docker` group.
+3. **Automated Container Builds:**
+   - On `web-01` & `web-02`: Builds `frontend:0.2` from `/vagrant` root context and starts containers with static `--hostname web-01/02`.
+   - On `app-server`: Builds `backend:latest` using a multi-stage Dockerfile and starts it with `--restart unless-stopped -p 5000:5000`.
+4. **Firewall & Security Rules:**
+   - Enforces UFW default-deny incoming policies on all five machines.
+   - Installs a persistent `docker-firewall.service` on nodes to inject `DOCKER-USER` iptables rules, preventing Docker from bypassing UFW.
+5. **Backup & Key Automation:**
+   - On `backup-server`: Generates an SSH keypair for `devops`, places the public key in `.vagrant/keys/backup_key.pub`, and installs `backup-devops.sh` and `restore-devops.sh`.
+   - On `app-server`: Authorizes `backup_key.pub` into `/home/devops/.ssh/authorized_keys` so backups run unattended without passwords.
 
 # 8. Configure Environment Variables
 
