@@ -24,18 +24,18 @@ Vagrant.configure("2") do |config|
     { name: "load-balancer", ip: "192.168.56.10", memory: 512 },
     { name: "web-01",        ip: "192.168.56.11", memory: 512 },
     { name: "web-02",        ip: "192.168.56.12", memory: 512 },
-    { name: "app-server",    ip: "192.168.56.13", memory: 1024 }
+    { name: "app-server", ip: "192.168.56.13", memory: 1024 },
+    { name: "ci-server", ip: "192.168.56.15", memory: 2048, cpus: 2 }
   ]
 
   servers.each do |server|
     config.vm.define server[:name] do |node|
       node.vm.hostname = server[:name]
       node.vm.network "private_network", ip: server[:ip]
-      node.vm.network :forwarded_port, guest: 22, host: 2222, id: "ssh", auto_correct: true
       node.vm.provider "virtualbox" do |vb|
         vb.name = server[:name]
         vb.memory = server[:memory]
-        vb.cpus = 1
+        vb.cpus = server[:cpus] || 1
         vb.gui = false
       end
 
@@ -257,6 +257,41 @@ EOF
           ufw --force enable
         SHELL
       end
+      
+      # 6. Jenkins CI/CD Server
+      if server[:name] == "ci-server"
+        node.vm.provision "shell", inline: <<-SHELL
+          set -e
+
+          # Install prerequisites and Java 21
+          apt-get update -y
+          apt-get install -y fontconfig openjdk-21-jre wget ufw
+
+          # Add official Jenkins LTS repository
+          mkdir -p /etc/apt/keyrings
+          wget -O /etc/apt/keyrings/jenkins-keyring.asc \
+            https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+
+          echo "deb [signed-by=/etc/apt/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/" \
+            > /etc/apt/sources.list.d/jenkins.list
+
+          # Install Jenkins
+          apt-get update -y
+          apt-get install -y jenkins
+
+          # Start Jenkins automatically
+          systemctl enable --now jenkins
+
+          # Configure firewall
+          ufw --force reset
+          ufw default deny incoming
+          ufw default allow outgoing
+          ufw allow 22/tcp
+          ufw allow from 192.168.56.1 to any port 8080 proto tcp
+          ufw --force enable
+        SHELL
+      end
+
     end
   end
 end
