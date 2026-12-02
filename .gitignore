@@ -24,3 +24,6 @@ app/backend/*.exe
 
 # Personal study & reference documentation (do not push to remote)
 docs/notes/
+
+# Ansible
+*.retry
