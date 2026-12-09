@@ -1,0 +1,75 @@
+---
+- name: Allow HTTP on port 80 only from load-balancer
+  community.general.ufw:
+    rule: allow
+    from_ip: 192.168.56.10
+    port: "80"
+    proto: tcp
+
+- name: Install Docker-level firewall script for port 80
+  ansible.builtin.copy:
+    dest: /usr/local/bin/docker-firewall.sh
+    content: |
+      #!/bin/bash
+      iptables -F DOCKER-USER || true
+      iptables -A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+      iptables -A DOCKER-USER -s 192.168.56.10 -p tcp --dport 80 -j ACCEPT
+      iptables -A DOCKER-USER -p tcp --dport 80 -j DROP
+      iptables -A DOCKER-USER -j RETURN
+    mode: "0755"
+  notify: Restart docker firewall
+
+- name: Install systemd service for docker-firewall
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/docker-firewall.service
+    content: |
+      [Unit]
+      Description=Docker UFW Protection Rules
+      After=docker.service
+      Requires=docker.service
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/bin/docker-firewall.sh
+      RemainAfterExit=true
+
+      [Install]
+      WantedBy=multi-user.target
+    mode: "0644"
+  notify: Restart docker firewall
+
+- name: Ensure docker-firewall service is enabled and started
+  ansible.builtin.systemd:
+    name: docker-firewall
+    daemon_reload: true
+    enabled: true
+    state: started
+
+- name: Build initial frontend image locally during first boot
+  ansible.builtin.command:
+    cmd: "docker build -f {{ app_context_dir }}/app/frontend/Dockerfile -t {{ frontend_image }} {{ app_context_dir }}"
+  when: frontend_image == "frontend:initial"
+  changed_when: false
+
+- name: Pull frontend image when deploying from registry
+  ansible.builtin.command:
+    cmd: "docker pull {{ frontend_image }}"
+  when: frontend_image != "frontend:initial"
+  changed_when: false
+
+- name: Check currently running frontend container image
+  ansible.builtin.command:
+    cmd: "docker inspect --format '{{ '{{' }}.Config.Image{{ '}}' }}' frontend"
+  register: current_frontend_image
+  failed_when: false
+  changed_when: false
+
+- name: Remove old frontend container if image changed
+  ansible.builtin.command:
+    cmd: docker rm -f frontend
+  when: current_frontend_image.rc == 0 and current_frontend_image.stdout != frontend_image
+
+- name: Run frontend container
+  ansible.builtin.command:
+    cmd: "docker run -d --name frontend --hostname {{ inventory_hostname }} --restart unless-stopped -p 80:80 {{ frontend_image }}"
+  when: current_frontend_image.rc != 0 or current_frontend_image.stdout != frontend_image

@@ -1,0 +1,107 @@
+---
+- name: Allow port 5000 only from web servers
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ item }}"
+    port: "5000"
+    proto: tcp
+  loop:
+    - 192.168.56.11
+    - 192.168.56.12
+
+- name: Allow SSH from backup-server
+  community.general.ufw:
+    rule: allow
+    from_ip: 192.168.56.14
+    port: "22"
+    proto: tcp
+
+- name: Install Docker-level firewall script for port 5000
+  ansible.builtin.copy:
+    dest: /usr/local/bin/docker-firewall.sh
+    content: |
+      #!/bin/bash
+      iptables -F DOCKER-USER || true
+      iptables -A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+      iptables -A DOCKER-USER -s 192.168.56.11 -p tcp --dport 5000 -j ACCEPT
+      iptables -A DOCKER-USER -s 192.168.56.12 -p tcp --dport 5000 -j ACCEPT
+      iptables -A DOCKER-USER -p tcp --dport 5000 -j DROP
+      iptables -A DOCKER-USER -j RETURN
+    mode: "0755"
+  notify: Restart docker firewall
+
+- name: Install systemd service for docker-firewall
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/docker-firewall.service
+    content: |
+      [Unit]
+      Description=Docker UFW Protection Rules
+      After=docker.service
+      Requires=docker.service
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/bin/docker-firewall.sh
+      RemainAfterExit=true
+
+      [Install]
+      WantedBy=multi-user.target
+    mode: "0644"
+  notify: Restart docker firewall
+
+- name: Ensure docker-firewall service is enabled and started
+  ansible.builtin.systemd:
+    name: docker-firewall
+    daemon_reload: true
+    enabled: true
+    state: started
+
+- name: Check if backup-server public key exists
+  ansible.builtin.stat:
+    path: "{{ backup_pubkey_path }}"
+  register: backup_pubkey_stat
+
+- name: Read backup-server public key
+  ansible.builtin.slurp:
+    src: "{{ backup_pubkey_path }}"
+  register: backup_pubkey_content
+  when: backup_pubkey_stat.stat.exists
+
+- name: Authorize backup-server SSH key for devops user
+  ansible.builtin.lineinfile:
+    path: /home/devops/.ssh/authorized_keys
+    line: "{{ backup_pubkey_content.content | b64decode | trim }}"
+    create: true
+    owner: devops
+    group: devops
+    mode: "0600"
+  when: backup_pubkey_stat.stat.exists
+
+- name: Build initial backend image locally during first boot
+  ansible.builtin.command:
+    cmd: "docker build -t {{ backend_image }} {{ app_backend_dir }}"
+  when: backend_image == "backend:initial"
+  changed_when: false
+
+- name: Pull backend image when deploying from registry
+  ansible.builtin.command:
+    cmd: "docker pull {{ backend_image }}"
+  when: backend_image != "backend:initial"
+  changed_when: false
+
+- name: Check currently running backend container image
+  ansible.builtin.command:
+    cmd: "docker inspect --format '{{ '{{' }}.Config.Image{{ '}}' }}' backend"
+  register: current_backend_image
+  failed_when: false
+  changed_when: false
+
+- name: Remove old backend container if image changed
+  ansible.builtin.command:
+    cmd: docker rm -f backend
+  when: current_backend_image.rc == 0 and current_backend_image.stdout != backend_image
+
+- name: Run backend container
+  ansible.builtin.command:
+    cmd: "docker run -d --name backend --restart unless-stopped -p 5000:5000 {{ backend_image }}"
+  when: current_backend_image.rc != 0 or current_backend_image.stdout != backend_image

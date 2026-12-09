@@ -1,0 +1,4 @@
+---
+backend_image: "backend:initial"
+app_backend_dir: "/vagrant/app/backend"
+backup_pubkey_path: "/vagrant/.vagrant/keys/backup_key.pub"

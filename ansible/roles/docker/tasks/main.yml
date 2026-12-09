@@ -1,0 +1,33 @@
+---
+- name: Install Docker engine
+  ansible.builtin.apt:
+    name:
+      - docker.io
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Add devops and vagrant users to docker group
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: docker
+    append: true
+  loop:
+    - devops
+    - vagrant
+
+- name: Configure Docker daemon to trust private local registry
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: |
+      {
+        "insecure-registries": ["192.168.56.15:5000"]
+      }
+    mode: "0644"
+  notify: Restart docker
+
+- name: Ensure Docker service is enabled and running
+  ansible.builtin.service:
+    name: docker
+    enabled: true
+    state: started

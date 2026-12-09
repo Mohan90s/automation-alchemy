@@ -1,0 +1,8 @@
+---
+- name: Restart docker firewall 
+  ansible.builtin.systemd:
+    name: docker-firewall
+    daemon-reload: true
+    enabled: true
+    state: restarted
+    

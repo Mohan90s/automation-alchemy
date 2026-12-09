@@ -1,7 +1,4 @@
-
 global
-#The global section contains the general settings for the HAProxy service, 
-#such as logging, user permissions, and running the service in the backgroun
     log /dev/log local0
     log /dev/log local1 notice
     chroot /var/lib/haproxy
@@ -10,13 +7,10 @@ global
     user haproxy
     group haproxy
     daemon
-
     ca-base /etc/ssl/certs
     crt-base /etc/ssl/private
 
 defaults
-#The defaults section defines common settings, such as HTTP mode, logging, forwarding client IP
-#information, and connection timeouts. Other sections can inherit these settings.
     log global
     mode http
     option httplog
@@ -26,7 +20,6 @@ defaults
     timeout connect 5s
     timeout client 50s
     timeout server 50s
-
     errorfile 400 /etc/haproxy/errors/400.http
     errorfile 403 /etc/haproxy/errors/403.http
     errorfile 408 /etc/haproxy/errors/408.http
@@ -35,29 +28,24 @@ defaults
     errorfile 503 /etc/haproxy/errors/503.http
     errorfile 504 /etc/haproxy/errors/504.http
 
-# Main frontend for web traffic on port 80
 frontend infrastructure_frontend
     bind *:80
     mode http
     http-request del-header X-Forwarded-For
     default_backend infrastructure_web_servers
 
-# Backend pool balancing web-01 and web-02
 backend infrastructure_web_servers
     mode http
-    # Default Algorithm: roundrobin (sequential request distribution)
-    # Alternative: replace with 'balance leastconn' for dynamic load distribution
     balance roundrobin
     option httpchk GET /health
     http-check expect status 200
     server web-01 192.168.56.11:80 check
     server web-02 192.168.56.12:80 check
 
-# Separate stats dashboard on port 8404
 listen stats
     bind 192.168.56.10:8404
     mode http
     stats enable
     stats uri /
     stats refresh 5s
-    stats auth ${HAPROXY_STATS_USER}:${HAPROXY_STATS_PASSWORD}
+    stats auth {{ haproxy_stats_user }}:{{ haproxy_stats_password }}

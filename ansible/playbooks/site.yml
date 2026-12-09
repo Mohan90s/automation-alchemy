@@ -1,0 +1,36 @@
+---
+- name: Apply base security hardening to all servers
+  hosts: all
+  become: true
+  roles:
+    - common
+
+- name: Install and configure Docker on Docker nodes
+  hosts: docker_nodes
+  become: true
+  roles:
+    - docker
+
+- name: Configure backup server
+  hosts: backup
+  become: true
+  roles:
+    - backup
+
+- name: Configure application backend server
+  hosts: app
+  become: true
+  roles:
+    - app
+
+- name: Configure web servers
+  hosts: web
+  become: true
+  roles:
+    - web
+
+- name: Configure HAProxy load balancer
+  hosts: load_balancer
+  become: true
+  roles: 
+    - load_balancer
