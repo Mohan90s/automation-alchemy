@@ -34,3 +34,9 @@
   become: true
   roles: 
     - load_balancer
+
+- name: Configure Jenkins CI/CD server and local Docker registry
+  hosts: ci
+  become: true
+  roles:
+    - ci

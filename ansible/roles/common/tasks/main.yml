@@ -10,6 +10,11 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+    lock_timeout: 300
+  register: apt_baseline
+  retries: 3
+  delay: 10
+  until: apt_baseline is succeeded
 
 - name: Ensure devops user exists with sudo access
   ansible.builtin.user:

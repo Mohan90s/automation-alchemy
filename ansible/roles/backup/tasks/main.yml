@@ -32,11 +32,9 @@
     mode: "0755"
 
 - name: Export backup-server public key for app-server
-  ansible.builtin.copy:
-    src: /home/devops/.ssh/id_rsa.pub
-    dest: /vagrant/.vagrant/keys/backup_key.pub
-    remote_src: true
-    mode: "0644"
+  ansible.builtin.shell: cat /home/devops/.ssh/id_rsa.pub > /vagrant/.vagrant/keys/backup_key.pub
+  changed_when: false
+   
 
 - name: Ensure backup directory exists
   ansible.builtin.file:

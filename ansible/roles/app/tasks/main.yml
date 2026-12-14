@@ -105,3 +105,25 @@
   ansible.builtin.command:
     cmd: "docker run -d --name backend --restart unless-stopped -p 5000:5000 {{ backend_image }}"
   when: current_backend_image.rc != 0 or current_backend_image.stdout != backend_image
+
+
+- name: Check if ci-server public key exists
+  ansible.builtin.stat:
+    path: "{{ ci_pubkey_path }}"
+  register: ci_pubkey_stat
+
+- name: Read ci-server public key
+  ansible.builtin.slurp:
+    src: "{{ ci_pubkey_path }}"
+  register: ci_pubkey_content
+  when: ci_pubkey_stat.stat.exists
+
+- name: Authorize ci-server SSH key for devops user
+  ansible.builtin.lineinfile:
+    path: /home/devops/.ssh/authorized_keys
+    line: "{{ ci_pubkey_content.content | b64decode | trim }}"
+    create: true
+    owner: devops
+    group: devops
+    mode: "0600"
+  when: ci_pubkey_stat.stat.exists

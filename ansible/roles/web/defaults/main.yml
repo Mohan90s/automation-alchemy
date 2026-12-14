@@ -1,3 +1,4 @@
 ---
 frontend_image: "frontend:initial"
 app_context_dir: "/vagrant"
+ci_pubkey_path: "/vagrant/.vagrant/keys/ci_key.pub"

@@ -1,0 +1,194 @@
+---
+- name: Install CI dependencies (Java 21, Git, Ansible, ApacheBench)
+  ansible.builtin.apt:
+    name:
+      - fontconfig
+      - openjdk-21-jre
+      - wget
+      - git
+      - ansible
+      - apache2-utils
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure local Docker registry data directory exists
+  ansible.builtin.file:
+    path: /var/lib/registry
+    state: directory
+    mode: "0755"
+
+- name: Check if local Docker registry container exists
+  ansible.builtin.command:
+    cmd: docker inspect registry
+  register: registry_inspect
+  failed_when: false
+  changed_when: false
+
+- name: Run private local Docker registry container on port 5000
+  ansible.builtin.command:
+    cmd: docker run -d --name registry --restart unless-stopped -p 5000:5000 -v /var/lib/registry:/var/lib/registry registry:2
+  when: registry_inspect.rc != 0
+
+- name: Allow private subnet access to Docker registry port 5000
+  community.general.ufw:
+    rule: allow
+    from_ip: 192.168.56.0/24
+    port: "5000"
+    proto: tcp
+
+- name: Ensure apt keyrings directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Download Jenkins repository signing key
+  ansible.builtin.get_url:
+    url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+    dest: /etc/apt/keyrings/jenkins-keyring.asc
+    mode: "0644"
+
+- name: Add Jenkins LTS apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/"
+    filename: jenkins
+    state: present
+
+- name: Install Jenkins
+  ansible.builtin.apt:
+    name: jenkins
+    state: present
+    update_cache: true
+
+- name: Add jenkins user to docker group
+  ansible.builtin.user:
+    name: jenkins
+    groups: docker
+    append: true
+  notify: Restart jenkins
+
+- name: Ensure jenkins .ssh directory exists
+  ansible.builtin.file:
+    path: /var/lib/jenkins/.ssh
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: "0700"
+
+- name: Generate SSH deploy keypair for jenkins if missing
+  ansible.builtin.command:
+    cmd: ssh-keygen -t ed25519 -N "" -f /var/lib/jenkins/.ssh/id_ed25519
+    creates: /var/lib/jenkins/.ssh/id_ed25519
+
+- name: Set ownership and permissions on jenkins SSH keys
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: jenkins
+    group: jenkins
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "/var/lib/jenkins/.ssh/id_ed25519", mode: "0600" }
+    - { path: "/var/lib/jenkins/.ssh/id_ed25519.pub", mode: "0644" }
+
+- name: Ensure shared Vagrant keys directory exists
+  ansible.builtin.file:
+    path: /vagrant/.vagrant/keys
+    state: directory
+    mode: "0755"
+
+- name: Export ci-server public key for target servers
+  ansible.builtin.shell: cat /var/lib/jenkins/.ssh/id_ed25519.pub > /vagrant/.vagrant/keys/ci_key.pub
+  changed_when: false
+
+- name: Download Jenkins Plugin Installation Manager
+  ansible.builtin.get_url:
+    url: "https://github.com/jenkinsci/plugin-installation-manager-tool/releases/download/{{ jenkins_plugin_manager_version }}/jenkins-plugin-manager-{{ jenkins_plugin_manager_version }}.jar"
+    dest: /usr/local/bin/jenkins-plugin-manager.jar
+    mode: "0755"
+
+- name: Copy Jenkins plugins list
+  ansible.builtin.copy:
+    src: "{{ ci_source_dir }}/ci/plugins.txt"
+    dest: /var/lib/jenkins/plugins.txt
+    remote_src: true
+    owner: jenkins
+    group: jenkins
+    mode: "0644"
+
+- name: Ensure Jenkins plugins directory exists
+  ansible.builtin.file:
+    path: /var/lib/jenkins/plugins
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: "0755"
+
+- name: Install required Jenkins plugins from plugins.txt
+  ansible.builtin.command:
+    cmd: >
+      java -jar /usr/local/bin/jenkins-plugin-manager.jar
+      --war /usr/share/java/jenkins.war
+      --plugin-file /var/lib/jenkins/plugins.txt
+      --plugin-download-directory /var/lib/jenkins/plugins
+  register: plugin_install
+  changed_when: "'Downloading' in plugin_install.stdout"
+  notify: Restart jenkins
+
+- name: Ensure plugin files are owned by jenkins
+  ansible.builtin.file:
+    path: /var/lib/jenkins/plugins
+    owner: jenkins
+    group: jenkins
+    recurse: true
+
+- name: Ensure Jenkins JCasC directory exists
+  ansible.builtin.file:
+    path: /var/lib/jenkins/casc_configs
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: "0755"
+
+- name: Deploy JCasC configuration
+  ansible.builtin.copy:
+    src: "{{ ci_source_dir }}/ci/jcasc/jenkins.yaml"
+    dest: /var/lib/jenkins/casc_configs/jenkins.yaml
+    remote_src: true
+    owner: jenkins
+    group: jenkins
+    mode: "0640"
+  notify: Restart jenkins
+
+- name: Ensure Jenkins systemd override directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/system/jenkins.service.d
+    state: directory
+    mode: "0755"
+
+- name: Configure Jenkins systemd environment for JCasC and secrets
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/jenkins.service.d/override.conf
+    mode: "0600"
+    content: |
+      [Service]
+      Environment="JAVA_OPTS=-Djava.awt.headless=true -Djenkins.install.runSetupWizard=false"
+      Environment="CASC_JENKINS_CONFIG=/var/lib/jenkins/casc_configs/jenkins.yaml"
+      Environment="JENKINS_ADMIN_USER={{ jenkins_admin_user }}"
+      Environment="JENKINS_ADMIN_PASSWORD={{ jenkins_admin_password }}"
+      Environment="ALERT_WEBHOOK_URL={{ alert_webhook_url }}"
+  notify: Restart jenkins
+
+- name: Allow Jenkins UI port 8080 only from host machine
+  community.general.ufw:
+    rule: allow
+    from_ip: 192.168.56.1
+    port: "8080"
+    proto: tcp
+
+- name: Ensure Jenkins service is enabled and running
+  ansible.builtin.systemd:
+    name: jenkins
+    daemon_reload: true
+    enabled: true
+    state: started

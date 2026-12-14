@@ -1,0 +1,6 @@
+---
+jenkins_admin_user: admin
+jenkins_admin_password: change_me
+alert_webhook_url: ""
+ci_source_dir: "/vagrant"
+jenkins_plugin_manager_version: "2.13.2"
