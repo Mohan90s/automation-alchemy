@@ -118,7 +118,6 @@ pipeline {
                 sh '''
                     if [ -n "$DISCORD_WEBHOOK" ]; then
                       curl -fsS -H "Content-Type: application/json" \
-                        -d "{\\"content\\": \\"✅ **Automation Alchemy** build #${BUILD_NUMBER} succeeded (tag: \`${TARGET_TAG}\`).\\"}" \
                         "$DISCORD_WEBHOOK" || true
                     fi
                 '''
@@ -141,7 +140,6 @@ pipeline {
                 sh '''
                     if [ -n "$DISCORD_WEBHOOK" ]; then
                       curl -fsS -H "Content-Type: application/json" \
-                        -d "{\\"content\\": \\"❌ **Automation Alchemy** build #${BUILD_NUMBER} FAILED (tag: \`${TARGET_TAG}\`).\\"}" \
                         "$DISCORD_WEBHOOK" || true
                     fi
                 '''
