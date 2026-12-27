@@ -17,12 +17,21 @@ security:
 credentials:
   system:
     domainCredentials:
+credentials:
+  system:
+    domainCredentials:
       - credentials:
           - string:
               scope: GLOBAL
               id: "discord-webhook-url"
               secret: "${ALERT_WEBHOOK_URL}"
               description: "Discord webhook URL for pipeline notifications"
+          - usernamePassword:
+              scope: GLOBAL
+              id: "gitea-credentials"
+              username: "${GITEA_USER}"
+              password: "${GITEA_TOKEN}"
+              description: "Gitea repository read credentials"
 
 unclassified:
   location:
@@ -41,6 +50,7 @@ jobs:
               git {
                 remote {
                   url('https://gitea.kood.tech/mohanthapa/automation-alchemy.git')
+                  credentials('gitea-credentials')
                 }
                 branches('*/main')
               }

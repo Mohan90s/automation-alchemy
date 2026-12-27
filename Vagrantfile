@@ -18,6 +18,8 @@ Vagrant.configure("2") do |config|
   jenkins_user  = ENV["JENKINS_ADMIN_USER"] || "admin"
   jenkins_pass  = ENV["JENKINS_ADMIN_PASSWORD"].to_s
   alert_webhook = ENV["ALERT_WEBHOOK_URL"].to_s
+  gitea_user    = ENV["GITEA_USER"].to_s
+  gitea_token   = ENV["GITEA_TOKEN"].to_s
 
   if (stats_pass.empty? || jenkins_pass.empty?) && (ARGV & %w[up provision reload]).any?
     abort("ERROR: Please set HAPROXY_STATS_PASSWORD and JENKINS_ADMIN_PASSWORD in your .env file")
@@ -56,7 +58,9 @@ Vagrant.configure("2") do |config|
           haproxy_stats_password: stats_pass,
           jenkins_admin_user: jenkins_user,
           jenkins_admin_password: jenkins_pass,
-          alert_webhook_url: alert_webhook
+          alert_webhook_url: alert_webhook,
+          gitea_user: gitea_user,
+          gitea_token: gitea_token
         }
       end
     end

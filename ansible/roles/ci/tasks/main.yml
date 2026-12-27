@@ -177,6 +177,8 @@
       Environment="JENKINS_ADMIN_USER={{ jenkins_admin_user }}"
       Environment="JENKINS_ADMIN_PASSWORD={{ jenkins_admin_password }}"
       Environment="ALERT_WEBHOOK_URL={{ alert_webhook_url }}"
+      Environment="GITEA_USER={{ gitea_user }}"
+      Environment="GITEA_TOKEN={{ gitea_token }}"
   notify: Restart jenkins
 
 - name: Allow Jenkins UI port 8080 only from host machine
